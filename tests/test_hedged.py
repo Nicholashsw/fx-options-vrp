@@ -97,3 +97,82 @@ def test_price_grid():
     assert price_grid([0.7805, 0.7810, 0.78155]) == 5e-5
     assert price_grid([0.7800, 0.7810, 0.7820]) == 1e-4
     assert price_grid([0.0091235, 0.009124]) == 5e-7
+
+
+# --- numbers quoted in docs/hedged_backtest.md, checked against results/hedged -------------
+import os  # noqa: E402
+
+import pandas as pd  # noqa: E402
+
+_R = os.path.join(os.path.dirname(__file__), "..", "results", "hedged")
+_DOC = open(os.path.join(os.path.dirname(__file__), "..", "docs", "hedged_backtest.md"),
+            encoding="utf-8").read()
+
+
+def _s(period, root, measure, col):
+    d = pd.read_csv(os.path.join(_R, "summary_by_root_period.csv"))
+    return d[(d.period == period) & (d.root == root) & (d.measure == measure)][col].iloc[0]
+
+
+def _dec(period, col):
+    d = pd.read_csv(os.path.join(_R, "decomposition.csv"))
+    return d[(d.period == period) & (d.root == "pooled")][col].iloc[0]
+
+
+def _cost(period, col):
+    d = pd.read_csv(os.path.join(_R, "cost_sensitivity.csv"))
+    return d[(d.period == period) & (d.root == "pooled") & (d.fut_cost_ticks == 0.5)][col].iloc[0]
+
+
+def _chk(name):
+    return pd.read_csv(os.path.join(_R, "checks.csv"), index_col=0)["value"][name]
+
+
+M = "pooled_monthly_ew"
+DOC_CLAIMS = [
+    ("| 2010-06 to 2012-12 | 31 | 0.83 | 2.58 | 1.44 | 3.52 |",
+     [(0.83, lambda: _s("2010-06..2012-12", M, "pnl_vp", "mean")),
+      (2.58, lambda: _s("2010-06..2012-12", M, "pnl_vp", "t_nw")),
+      (1.44, lambda: _s("2010-06..2012-12", M, "proxy_vp", "mean")),
+      (3.52, lambda: _s("2010-06..2012-12", M, "proxy_vp", "t_nw"))]),
+    ("| 2013-01 to 2026-06 | 158 | -0.14 | -1.02 | 0.27 | 1.79 |",
+     [(-0.14, lambda: _s("2013-01..2026-06", M, "pnl_vp", "mean")),
+      (-1.02, lambda: _s("2013-01..2026-06", M, "pnl_vp", "t_nw")),
+      (0.27, lambda: _s("2013-01..2026-06", M, "proxy_vp", "mean")),
+      (1.79, lambda: _s("2013-01..2026-06", M, "proxy_vp", "t_nw"))]),
+    ("| all | 189 | 0.02 | 0.14 | 0.46 | 2.98 |",
+     [(0.02, lambda: _s("all", M, "pnl_vp", "mean")),
+      (0.14, lambda: _s("all", M, "pnl_vp", "t_nw")),
+      (0.46, lambda: _s("all", M, "proxy_vp", "mean")),
+      (2.98, lambda: _s("all", M, "proxy_vp", "t_nw"))]),
+    ("| Variance version, (IV^2 - RV^2) / (2 IV) | -0.06 |",
+     [(-0.06, lambda: _dec("all", "var_spread_holding_vp_mean"))]),
+    ("| Vega P&L from the strike moving along the smile | -0.31 |",
+     [(-0.31, lambda: _dec("all", "vega_smile_vp_mean"))]),
+    ("| Residual (higher order, mostly vanna; discrete hedging; carried marks) | +0.34 |",
+     [(0.34, lambda: _dec("all", "resid_vp_mean"))]),
+    ("| 2010-06 to 2012-12 | 256 | 0.63 | 10.1 |",
+     [(256, lambda: _cost("2010-06..2012-12", "gross_mean_usd")),
+      (0.63, lambda: _cost("2010-06..2012-12", "breakeven_hs_vp")),
+      (10.1, lambda: _cost("2010-06..2012-12", "breakeven_hs_ticks"))]),
+    ("Per trade, same root and month: 0.91 (Spearman 0.89)",
+     [(0.91, lambda: _chk("corr_hedged_vp_proxy_vp")),
+      (0.89, lambda: _chk("spearman_hedged_vp_proxy_vp"))]),
+    ("825 of 26,227 trade-days (289 trades)",
+     [(825, lambda: _chk("carried_mark_days")), (26227, lambda: _chk("trade_days")),
+      (289, lambda: _chk("trades_with_carried_mark"))]),
+    ("correlation 0.984, slope 0.98",
+     [(0.984, lambda: _chk("quiet_days_corr_pnl_carry")),
+      (0.98, lambda: _chk("quiet_days_slope_pnl_on_carry"))]),
+    ("lost 25,271 USD (-82 vp)",
+     [(-25271, lambda: _s("all", "pooled", "pnl_usd", "worst")),
+      (-82, lambda: _s("all", "pooled", "pnl_vp", "worst"))]),
+]
+
+
+@pytest.mark.parametrize("text,pairs", DOC_CLAIMS, ids=[c[0][:40] for c in DOC_CLAIMS])
+def test_doc_numbers_match_results(text, pairs):
+    assert text in _DOC
+    for printed, src in pairs:
+        dec = len(str(printed).split(".")[1]) if "." in str(printed) else 0
+        assert round(float(src()), dec) == pytest.approx(printed), (text, printed, src())
