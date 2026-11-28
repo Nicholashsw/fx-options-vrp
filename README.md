@@ -105,6 +105,25 @@ of positive days moves from 65.6% to 67.2%. All twelve tested strategies are in
 `results/robust_strategy_summary_v3.csv`; the cross-sectional rule above has the highest mean and
 the highest NW63 t of the twelve.
 
+### What a hedged seller earned
+
+The figures above are payoff proxies. Step 19 trades the idea instead. Each month it sells a
+one-month ATM straddle in every currency at settlement, delta-hedges it daily at the futures
+settle and closes it five days before expiry, with assumed costs
+([`docs/hedged_backtest.md`](docs/hedged_backtest.md), notebook 5). Averaged across currencies
+each month:
+
+| Entry period | Hedged, vol points per trade (NW t) | Proxy, same trades (NW t) |
+|---|---|---|
+| 2010-06 to 2012-12 | 0.83 (2.58) | 1.44 (3.52) |
+| 2013-01 to 2026-06 | -0.14 (-1.02) | 0.27 (1.79) |
+| All | 0.02 (0.14) | 0.46 (2.98) |
+
+These are before any option bid-ask. The proxy ranks months well (per-trade correlation 0.91),
+but it overstates the level. Most of the gap comes from measuring a volatility spread rather
+than a variance spread, which is what a hedged option earns. Costs are a smaller part of it.
+The settlement marks are not tradeable prices, and the design is one of many.
+
 ## What didn't work
 
 - The static premium is only marginally significant: NW63 t = 1.79, below the usual 1.96.
@@ -117,7 +136,7 @@ the highest NW63 t of the twelve.
 
 ## Interactive notebooks
 
-Four marimo notebooks in [`notebooks/interactive/`](notebooks/interactive/README.md). The first two
+Five marimo notebooks in [`notebooks/interactive/`](notebooks/interactive/README.md). The first two
 and the simulation in the third are hypothetical teaching tools, and each one is marked as
 hypothetical. The rest read only files in this repository or the derived smile panel.
 
@@ -127,6 +146,7 @@ hypothetical. The rest read only files in this repository or the derived smile p
 | `02_greeks_lab.py` | Greeks against futures price, expiry and IV, the gamma–theta trade-off, and what a drawn smile does to strangle and risk-reversal prices | hypothetical |
 | `03_vrp_evidence_and_short_vol.py` | The committed results by period and root, with the headline numbers recomputed and asserted; a delta-hedged short straddle simulation with costs and jumps | empirical, then hypothetical |
 | `04_empirical_smile.py` | Skew, wings and term structure from all strikes (step 18), including the yen carry unwind of 5 August 2024 | empirical |
+| `05_hedged_short_vol.py` | Delta-hedged short straddles from settlements (step 19): what the premium is worth once hedged, where the proxy's premium goes, and what costs do | empirical, assumed costs |
 
 ![Expiry payoff against mark-to-market](docs/interactive/nb1_payoff.png)
 

@@ -1,6 +1,6 @@
 # Interactive notebooks (marimo)
 
-Four [marimo](https://marimo.io) notebooks on CME currency futures options, priced with the
+Five [marimo](https://marimo.io) notebooks on CME currency futures options, priced with the
 repository's Black-76 function (`fxvrp/black76.py`, r = 0, the convention step 07 uses).
 
 | Notebook | Content | Data |
@@ -9,6 +9,7 @@ repository's Black-76 function (`fxvrp/black76.py`, r = 0, the convention step 0
 | `02_greeks_lab.py` | delta, gamma, theta, vega against F, expiry and IV; theta = −½ΓF²σ² checked in code; a smile section (ATM, 25-delta RR and BF, or a free-hand curve) with strangle and risk-reversal prices and the implied distribution | HYPOTHETICAL |
 | `03_vrp_evidence_and_short_vol.py` | Part A: the committed results (`results/`, `results/tables/`) by series, period and root, with README numbers recomputed and asserted. Part B: a delta-hedged short straddle simulation with realised vol, implied vol, hedge interval, cost per hedge and jumps as controls | Part A EMPIRICAL, Part B HYPOTHETICAL |
 | `04_empirical_smile.py` | strike-level smiles on 2024-08-05 (yen carry unwind) vs calm days, RR25/RR10/BF by root over time, ATM term structure and its inversion on high-vol days, wing mark-ups next to the ATM VRP, an exploratory 25-delta crossing check | EMPIRICAL, 2010-06 to 2026-06 (2017-06 has no 20-105 day smiles) |
+| `05_hedged_short_vol.py` | delta-hedged short ATM straddles from settlements (step 19): per-root and per-period results, the proxy-to-hedged decomposition, cost sliders with break-evens, the SNB day and August 2024 | EMPIRICAL (settlement marks, assumed costs); one hypothetical mechanism chart |
 
 Every notebook ends with the eight research questions and an interview-defence box.
 Hypothetical sections carry a HYPOTHETICAL banner; the empirical section names the file each

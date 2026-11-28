@@ -148,8 +148,17 @@ def panel():
             "j_rr_0801": f(100 * a.rr25, sign=True), "j_rr_0805": f(100 * b.rr25, sign=True)}
 
 
+def hedged():
+    """Delta-hedged short straddles (step 19), equal-weight monthly series, results/hedged."""
+    s = pd.read_csv(ROOT / "results" / "hedged" / "summary_by_root_period.csv")
+    s = s[(s.root == "pooled_monthly_ew") & (s.measure == "pnl_vp")].set_index("period")
+    return {"h_all": f(s.loc["all", "mean"]), "h_all_t": f(s.loc["all", "t_nw"]),
+            "h_early": f(s.loc["2010-06..2012-12", "mean"]), "h_early_t": f(s.loc["2010-06..2012-12", "t_nw"]),
+            "h_late": f(s.loc["2013-01..2026-06", "mean"]), "h_late_t": f(s.loc["2013-01..2026-06", "t_nw"])}
+
+
 def all_numbers(with_sim=True, with_panel=True):
-    out = {**results(), **smile(), **black76()}
+    out = {**results(), **smile(), **black76(), **hedged()}
     if with_sim:
         out.update(simulation())
     if with_panel:

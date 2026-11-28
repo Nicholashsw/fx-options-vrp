@@ -9,15 +9,18 @@
 2. Short only the most IV-elevated currency each day: mean 0.51, NW63 t = 2.41, but it is the best of 12 rules tried.
 3. The static premium sits almost entirely in 2010-2012 (1.37); from 2013 it is 0.06 (t = 0.41).
 
-These are payoff proxies (IV minus the realised vol that followed), not hedged P&L.
+These are payoff proxies (IV minus the realised vol that followed), not hedged P&L. A
+delta-hedged short straddle marked at settlements (step 19, notebook 5) earns 0.02 vol points
+per monthly trade over the whole sample (NW t 0.14), and -0.14 from 2013, before option
+bid-ask costs. Read the proxy as a ranking of when options were dear, not as money made.
 
 ## What is solid and what is not
 
 | Status | What |
 |---|---|
 | Validated | Every headline number recomputes from committed files: `pytest tests/` (`test_claims.py` checks the README, paper and report; `test_learning_docs.py` checks this page and the curriculum). Black-76 pricer and greeks are tested against Hull and finite differences. |
-| Preliminary | The top-1 rule (chosen among 12, no out-of-sample period). The 2010-2012 split (picked after looking). Everything about the smile in notebook 4 (exploratory). |
-| Not done | A delta-hedged, cost-adjusted P&L. Option bid-ask costs. Any test after 2026-06. |
+| Preliminary | The top-1 rule (chosen among 12, no out-of-sample period). The 2010-2012 split (picked after looking). Everything about the smile in notebook 4 (exploratory). The hedged backtest in notebook 5: settlement marks, assumed costs, one design. |
+| Not done | Option bid-ask from exchange data (costs are an assumed grid). The top-1 rule hedged. Any test after 2026-06. |
 
 ## A 15-minute path
 

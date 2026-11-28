@@ -126,6 +126,14 @@ volatility (σ), not variance (σ²). The hedged P&L weights each day by $\Gamma
 largest near the strike and near expiry, and depends on variance, so a few large days count far
 more than in the proxy. The proxy also ignores costs and the path.
 
+**What a hedged seller actually earned.** Step 19 sells a one-month ATM straddle in every
+currency each month, hedges it daily at the futures settle and marks it at settlements
+(`docs/hedged_backtest.md`, notebook 5). Averaged across currencies each month, it earns 0.02
+vol points per trade over the whole sample (NW t 0.14): 0.83 (t 2.58) from 2010 to 2012 and
+-0.14 (t -1.02) from 2013, before any option bid-ask. Most of the proxy's premium goes in the
+step from volatility to variance, not in costs. Treat this as one design with assumed costs,
+not as a tradeable record.
+
 **Exercises**
 
 1. Predict: raise IV from 7% to 9% in notebook 2. Does ATM gamma go up or down? Theta?
