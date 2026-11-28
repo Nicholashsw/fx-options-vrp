@@ -8,6 +8,8 @@ Nicholas Hong · Nanyang Technological University
 
 **Paper:** [`paper/vrp_paper.pdf`](paper/vrp_paper.pdf) · **Long-form report:** [`report/vrp_report_final.md`](report/vrp_report_final.md) · **Executed notebook:** [`notebooks/vrp_analysis.ipynb`](notebooks/vrp_analysis.ipynb)
 
+**New here:** [`START_HERE.md`](START_HERE.md) (one page, launch commands) · [`docs/curriculum.md`](docs/curriculum.md) (seven lessons with exercises)
+
 ## What I built
 
 - A 17-step pipeline that turns six Databento batch jobs (986 DBN files, 11 GB of exchange-level
@@ -124,7 +126,7 @@ hypothetical. The rest read only files in this repository or the derived smile p
 | `01_payoffs_and_structures.py` | Spreads, straddles, strangles: expiry payoff against Black-76 mark-to-market, max profit, max loss, breakevens | hypothetical |
 | `02_greeks_lab.py` | Greeks against futures price, expiry and IV, the gamma–theta trade-off, and what a drawn smile does to strangle and risk-reversal prices | hypothetical |
 | `03_vrp_evidence_and_short_vol.py` | The committed results by period and root, with the headline numbers recomputed and asserted; a delta-hedged short straddle simulation with costs and jumps | empirical, then hypothetical |
-| `04_empirical_smile.py` | Skew, wings and term structure from all strikes (step 18), including the yen carry unwind of 5 August 2024 | empirical, partial coverage |
+| `04_empirical_smile.py` | Skew, wings and term structure from all strikes (step 18), including the yen carry unwind of 5 August 2024 | empirical |
 
 ![Expiry payoff against mark-to-market](docs/interactive/nb1_payoff.png)
 
@@ -136,9 +138,9 @@ Two things the notebooks show that the tables above do not:
   then, 0.06 (t = 0.41) from 2013 to 2026. The single-root rule holds up better from 2013, at
   0.49 (t = 2.61). I chose the split after looking at yearly means, so this describes the
   sample and does not test anything (`results/strategy_daily_payoff.csv`).
-- Wings are priced differently by currency. Over 2010-06 to 2019-05 (plus August 2024), the
-  median 25-delta risk reversal favours yen calls (+0.58 vol points; a yen rally is the
-  crash scenario) and puts on AUD, CAD, GBP and EUR (−0.63 to −1.22). The smile comes from CME
+- Wings are priced differently by currency. Over 2010-06 to 2026-06, the median 25-delta
+  risk reversal favours yen calls (+0.83 vol points; a yen rally is the crash scenario) and
+  puts on AUD, CAD, GBP and EUR (−0.46 to −1.01). The smile comes from CME
   settlement prices, which hold put-call parity almost exactly. It is the exchange's settlement
   curve, not traded quotes (`results/smile/smile_monthly_medians.csv`).
 

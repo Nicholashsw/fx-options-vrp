@@ -253,9 +253,9 @@ CLAIMS = [
     ("README", "(t = #) from 2013 to 2026", "0.41", lambda: SPLIT("static", (2013, 2026), "t")),
     ("README", "better from 2013, at #", "0.49", lambda: SPLIT("xs_top1", (2013, 2026), "mean")),
     ("README", "(t = #). I chose the split", "2.61", lambda: SPLIT("xs_top1", (2013, 2026), "t")),
-    ("README", "favours yen calls (+# vol points", "0.58", lambda: RR25("6J")),
-    ("README", "GBP and EUR (# to", "-0.63", lambda: RR25("6E")),
-    ("README", "to #). The smile", "-1.22", lambda: RR25("6A")),
+    ("README", "favours yen calls (+# vol points", "0.83", lambda: RR25("6J")),
+    ("README", "GBP and EUR (# to", "-0.46", lambda: RR25("6E")),
+    ("README", "to #). The smile", "-1.01", lambda: RR25("6A")),
 ]
 
 # Claims with no committed source file. They fail until one exists.

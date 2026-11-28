@@ -75,8 +75,9 @@ look in `FX_SMILE_DIR`, default `~/datasets/derived/fx_options_smile`). Committe
 - `smile_checks_summary.csv`: per-month row counts dropped at each cleaning step and put-call
   parity residual quantiles. No prices.
 
-**Coverage is partial.** The panel (89,528 rows, 109 months) covers 2010-06 to 2019-05 daily
-plus 2024-08 only; the build stopped at the disk-space floor, so 2019-06 to 2024-07 and
-2024-09 onward are missing. Strike-level IVs exist for 2024-08 only. The static HTML export of
+**Coverage.** The panel (251,073 rows) covers all 193 months from 2010-06-04 to 2026-06-26,
+with strike-level files for every month. The committed monthly medians have 192 months:
+2017-06 has only 12 smiles, all 7 or 8 days to expiry, so no 20-105 day bucket exists that
+month (it is the month of the CME symbol migration). The static HTML export of
 `notebooks/interactive/04_empirical_smile.py` contains row-level values and is not committed.
 

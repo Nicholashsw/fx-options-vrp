@@ -25,8 +25,21 @@ def _():
                                     Path.home() / "datasets" / "derived" / "fx_options_smile"))
     PANEL = SMILE_DIR / "smile_panel_v3.parquet"
     STRIKES = SMILE_DIR / "strikes" / "2024-08.parquet"
-    COVERAGE = "coverage: daily 2010-06 to 2019-05, plus 2024-08 only"
-    return AGG, COVERAGE, PANEL, ROOT, STRIKES, mo, norm, np, pd, plt
+
+    def runs(months):
+        """'2010-06 to 2019-05, 2024-08' from a list of YYYY-MM strings."""
+        p = sorted(pd.PeriodIndex(sorted(set(months)), freq="M"))
+        out, start = [], p[0]
+        for a, b in zip(p, p[1:] + [None]):
+            if b is None or (b - a).n != 1:
+                out.append(str(start) if start == a else f"{start} to {a}")
+                start = b
+        return ", ".join(out)
+
+    # Coverage is read from the committed aggregate, so it stays right as months are added.
+    AGG_MONTHS = sorted(pd.read_csv(AGG / "smile_monthly_medians.csv").month.unique())
+    COVERAGE = f"coverage: {runs(AGG_MONTHS)}"
+    return AGG, AGG_MONTHS, COVERAGE, PANEL, ROOT, STRIKES, mo, norm, np, pd, plt
 
 
 @app.cell(hide_code=True)
@@ -35,10 +48,10 @@ def _(COVERAGE, PANEL, STRIKES, mo):
     mo.md(f"""
     # 4. The empirical FX option smile on CME currency futures
 
-    /// admonition | EMPIRICAL, partial coverage
+    /// admonition | EMPIRICAL
     Implied volatilities backed out of CME settlement prices for every listed strike (step 18,
-    `scripts/18_smile_panel.py`, Black-76, r = 0). **{COVERAGE}**: the build stopped at the
-    disk-space floor, so 2019-06 to 2024-07 and 2024-09 onward are missing. Every chart states
+    `scripts/18_smile_panel.py`, Black-76, r = 0). **{COVERAGE}** (months in the committed
+    aggregate `results/smile/`); every other month is missing, not zero. Every chart states
     this. 6N before 2014 is excluded, as in the main study.
     ///
 
@@ -73,8 +86,8 @@ def _(AGG, PANEL, pd):
 
 
 @app.cell
-def _(COVERAGE, agg, checks, mo, np, pd, plt):
-    _months = pd.period_range("2010-06", "2024-08", freq="M").astype(str)
+def _(AGG_MONTHS, COVERAGE, agg, checks, mo, np, pd, plt):
+    _months = pd.period_range(AGG_MONTHS[0], AGG_MONTHS[-1], freq="M").astype(str)
     _cov = (agg[agg.tenor_bucket == "20-45d"].pivot(index="root", columns="month",
                                                      values="n_days").reindex(columns=_months))
     _fig, _ax = plt.subplots(figsize=(12, 2.6))
@@ -161,7 +174,7 @@ def _(STRIKES, mo, np, panel, pd, plt, snap_dates, snap_roots):
             _ax.grid(alpha=0.25)
             _ax.legend(fontsize=8, frameon=False)
         _fig.suptitle("EMPIRICAL: strike-level IV from CME settlements, 2024-08 "
-                      "(only 2024 month built)", fontsize=11)
+                      "", fontsize=11)
         _fig.tight_layout()
         _t = pd.DataFrame(_rows).round(2)
         snap_out = mo.vstack([_fig, mo.ui.table(_t, selection=None, label="25-delta points of "
@@ -198,8 +211,8 @@ def _(mo):
     mo.md(r"""
     ## 2. Skew by currency over time
 
-    Monthly median RR25 of 20-45 day smiles (committed aggregate). The gap from 2019-06 to
-    2024-07 is missing data, not zero.
+    Monthly median RR25 of 20-45 day smiles (committed aggregate). Grey bands are missing
+    months, not zeros.
     """)
     return
 
@@ -219,23 +232,30 @@ def _(mo):
 
 
 @app.cell
-def _(COVERAGE, agg, mo, pd, plt, skew_metric, skew_roots):
+def _(AGG_MONTHS, COVERAGE, agg, mo, pd, plt, skew_metric, skew_roots):
     _a = agg[agg.tenor_bucket == "20-45d"].copy()
     _a["m"] = pd.PeriodIndex(_a.month, freq="M").to_timestamp()
-    _full = pd.date_range("2010-06-01", "2024-08-01", freq="MS")
-    _fig, _ax = plt.subplots(figsize=(12, 4))
+    _full = pd.date_range(AGG_MONTHS[0] + "-01", AGG_MONTHS[-1] + "-01", freq="MS")
+    _missing = [m for m in _full if m.strftime("%Y-%m") not in set(AGG_MONTHS)]
     _pal = {"6A": "#e76f51", "6B": "#8d99ae", "6C": "#2a9d8f", "6E": "#1d3557",
             "6J": "#e63946", "6N": "#f4a261", "6S": "#6a4c93"}
-    for _r in skew_roots.value:
+    _roots = skew_roots.value or ["6E"]
+    # one panel per root, shared y axis: overlaid monthly lines were hard to tell apart
+    _fig, _axs = plt.subplots(len(_roots), 1, figsize=(12, 0.4 + 1.7 * len(_roots)),
+                              sharex=True, sharey=True, squeeze=False)
+    for _ax, _r in zip(_axs[:, 0], _roots):
         _s = _a[_a.root == _r].set_index("m")[skew_metric.value].reindex(_full)
-        _ax.plot(_s.index, _s.values, color=_pal[_r], lw=1.5, marker=".", ms=4, label=_r)
-    _ax.axhline(0, color="#555", lw=0.7)
-    _ax.axvspan(pd.Timestamp("2019-06-01"), pd.Timestamp("2024-07-31"), color="#ddd",
-                alpha=0.6, label="no data")
-    _ax.set_ylabel(f"{skew_metric.selected_key} (vol pts)")
-    _ax.set_title(f"EMPIRICAL: monthly median, 20-45 day smiles ({COVERAGE})", fontsize=10)
-    _ax.legend(ncol=8, fontsize=8, frameon=False, loc="upper center")
-    _ax.grid(alpha=0.25)
+        _ax.fill_between(_s.index, _s.values, 0, color=_pal[_r], alpha=0.25, step="mid")
+        _ax.plot(_s.index, _s.values, color=_pal[_r], lw=1.3, marker=".", ms=3)
+        _ax.axhline(0, color="#555", lw=0.7)
+        for _m in _missing:
+            _ax.axvspan(_m, _m + pd.offsets.MonthBegin(1), color="#ddd", alpha=0.6, lw=0)
+        _ax.text(0.005, 0.92, f"{_r}: median {_s.median():+.2f}", transform=_ax.transAxes,
+                 fontsize=9, va="top", color=_pal[_r], fontweight="bold")
+        _ax.grid(alpha=0.25)
+    _axs[len(_roots) // 2, 0].set_ylabel(f"{skew_metric.selected_key} (vol pts)")
+    _axs[0, 0].set_title(f"EMPIRICAL: monthly median, 20-45 day smiles ({COVERAGE}; grey = "
+                         "no data)", fontsize=10)
     _fig.tight_layout()
 
     _t = (_a.groupby("root").agg(months=("month", "nunique"),
@@ -265,9 +285,10 @@ def _(mo, skew_table):
     of months, so yen calls are rich. This is the funding-currency pattern: in risk-off episodes
     carry trades unwind and the yen rallies, so protection against a yen rise costs more. CHF sits
     near zero ({_t.loc['6S', 'rr25']:+.2f}) and changes sign ({_t.loc['6S', 'rr25_positive_pct']:.0f}%
-    of months positive), consistent with a partial safe haven. 6N's smile is almost flat
-    (RR25 {_t.loc['6N', 'rr25']:+.2f}, BF25 {_t.loc['6N', 'bf25']:+.2f}); with thin open interest that
-    more likely reflects how its settlements are set than a real absence of skew.
+    of months positive), consistent with a partial safe haven. NZD (from 2014) has put skew like AUD
+    (RR25 {_t.loc['6N', 'rr25']:+.2f}, BF25 {_t.loc['6N', 'bf25']:+.2f}). An earlier build that stopped in
+    2019-05 showed 6N almost flat; over the full sample it looks like the other commodity
+    currencies.
     """)
     return
 
@@ -358,20 +379,20 @@ def _(mo):
 
 
 @app.cell
-def _(ROOT, mo, pd, skew_table):
+def _(COVERAGE, ROOT, mo, pd, skew_table):
     _t1 = pd.read_csv(ROOT / "results" / "tables" / "table_1_vrp_by_root.csv",
                       index_col="economic_root")
     _w = skew_table.set_index("root")[["bf25", "bf10", "rr25"]].join(
         _t1["median_vrp_spread"].round(2).rename("ATM IV - RV (table_1)"))
     _w["10d put above ATM"] = (_w.bf10 - skew_table.set_index("root").rr10 / 2).round(2)
     mo.vstack([mo.ui.table(_w.reset_index(), selection=None,
-                           label="Vol points. bf/rr: 20-45d smiles, 2010-06..2019-05 + 2024-08. "
+                           label=f"Vol points. bf/rr: 20-45d smiles, {COVERAGE}. "
                                  "ATM IV - RV: table_1, full 2010-2026 ATM panel."),
                mo.md("""
-    The wing mark-ups are of the same order as the ATM premium: BF10 is about 0.5 to 0.9 vol
-    points for most roots against a median ATM IV − RV of about 0.4 to 0.9. The far put on AUD
-    is priced about 1.8 vol points above ATM. The periods differ (the smile covers less of the
-    sample), so read this as a size comparison, not a decomposition.
+    Compare the bf10 column with the ATM IV − RV column: the wing mark-ups are of the same
+    order as the ATM premium, and the 10-delta put on AUD is priced furthest above ATM. The
+    smile and ATM tables cover the same 2010-2026 span but different filters, and implied wing
+    vol is not a realised wing premium: read this as a size comparison, not a decomposition.
     """)])
     return
 
@@ -413,7 +434,7 @@ def _(mo, norm, np, panel, pd):
     counts crossings only; it says nothing about how far beyond the strike the price went,
     which is what a wing seller pays.
     ///
-    """), mo.ui.table(_r, selection=None, label="2010-06..2019-05 + 2024-08, all roots (6N from 2014)")])
+    """), mo.ui.table(_r, selection=None, label=f"{COVERAGE}; all roots (6N from 2014)")])
     exc_out
     return
 
@@ -439,23 +460,25 @@ def _(mo):
     upside is the crash direction; for AUD the crash direction is down. Event risk is front-loaded
     in time, so on stress days the front of the vol curve jumps more than the back.
 
-    **5. Historical evidence (this panel, partial coverage).** Monthly median RR25 (20-45 days)
-    was never positive for AUD or CAD, positive in 1% of months for GBP and 13% for EUR,
-    positive in 78% of months for JPY and 53% for CHF; NZD is almost flat, which looks like a data artefact. BF25 about 0.15 to 0.25 and BF10 about 0.5 to 0.9 vol points. The ATM curve is inverted
+    **5. Historical evidence (this panel).** Monthly median RR25 (20-45 days)
+    is negative in almost every month for AUD, CAD and GBP, mostly negative for EUR, mostly
+    positive for JPY and split for CHF (exact shares in the section 2 table); NZD has put skew
+    like AUD. BF25 and BF10 are positive for every root. The ATM curve is inverted
     on most top-decile vol days. On 2024-08-05 the 6J smile lifted and tilted toward yen calls.
-    The 25-delta crossing frequencies are within about one or two standard errors of the implied
-    probabilities: no clear sign that wings are mispriced in crossing terms.
+    In the crossing check the put wing was crossed a little more often than its IV implied and
+    the call wing a little less, each by under two (too small) standard errors. A drift in the
+    futures over the sample would produce that pattern too, so it is not evidence of mispricing.
 
-    **6. Limitations.** 2019-06 to 2024-07 missing. Settlement prices, not trades; far wings are
+    **6. Limitations.** 2017-06 (symbol migration) has no 20-105 day smiles. Settlement prices, not trades; far wings are
     settled by the exchange, not traded every day. Linear interpolation in delta, no
     extrapolation, so 10-delta points are often missing for short expiries. Delta is forward
-    Black-76 delta without premium adjustment, unlike OTC FX conventions. 6N looks unreliable.
+    Black-76 delta without premium adjustment, unlike OTC FX conventions. 6N has thin open interest.
 
     **7. Belief update.** The ATM VRP is not the whole story: wings carry extra implied vol of a
     similar size, with currency-specific direction. Whether that is a premium (sold for more
     than it pays out) is not answered here; the crossing check is weak and ignores magnitude.
 
-    **8. Next.** Finish the 2019-06 to 2024-07 build. Compute a hedged P&L for 25-delta strangles
+    **8. Next.** Compute a hedged P&L for 25-delta strangles
     and risk reversals, by root, out of sample from 2013, with settlement-based costs.
 
     /// admonition | Interview defence
@@ -470,13 +493,13 @@ def _(mo):
     **Q: How do you know these IVs are clean?** Partly. Near-ATM put-call parity on settlements
     holds to machine precision in most months, which shows the settlements come from one
     consistent CME curve, not that every strike traded. Prices at or below intrinsic and below
-    two ticks are dropped, IV is restricted to 1-60%, and 6N (flat, thin) is flagged.
+    two ticks are dropped, IV is restricted to 1-60%, and 6N before 2014 is excluded.
 
     **Q: Does a positive butterfly mean selling wings makes money?** No. It means wings are priced
     above a flat-vol lognormal. Whether they pay out less than they cost needs realised tail
     outcomes, which this notebook only checks crudely.
 
-    **Q: What is missing from the term-structure claim?** Coverage after 2019-05 except one month,
+    **Q: What is missing from the term-structure claim?** Full coverage (see the map),
     a stress definition chosen here, overlapping days. It is a description, not a test.
     ///
     """)
