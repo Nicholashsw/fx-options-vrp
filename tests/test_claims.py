@@ -74,6 +74,20 @@ def D(metric, col="this_rebuild"):
     return float(SCORE.loc[metric, col].split()[0].replace(",", ""))
 
 
+
+def SPLIT(col, years, stat):
+    """Mean or NW63 t of a daily payoff series over a range of years (README, interactive notebooks)."""
+    from fxvrp.stats import nw_t
+    d = pd.read_csv(path("results", "strategy_daily_payoff.csv"), parse_dates=["date"])
+    y = d.loc[d.date.dt.year.between(*years), col].dropna()
+    return y.mean() if stat == "mean" else nw_t(y.values, 63)
+
+
+def RR25(root):
+    """Median over months of the 20-45 day RR25 (results/smile, step 18 --aggregate)."""
+    m = pd.read_csv(path("results", "smile", "smile_monthly_medians.csv"))
+    return m[(m.tenor_bucket == "20-45d") & (m.root == root)].rr25_volpts.median()
+
 STATIC, TOP1, TOP2, TOP3 = ("static_all_roots_all_tenors", "xs_top1_iv_z_by_date_tenor",
                             "xs_top2_iv_z_by_date_tenor", "xs_top3_iv_z_by_date_tenor")
 
@@ -232,6 +246,16 @@ CLAIMS = [
     ("report", "static mean spread of # volatility points,", "0.28", lambda: S(STATIC, "mean")),
     ("report", "conditional spread of # has more headroom", "0.51", lambda: S(TOP1, "mean")),
     ("report", "# percent of its daily cells have zero open interest even", "76.6", lambda: C("n6_from_2014_cells_no_open_interest_pct")),
+    # README, interactive notebooks
+    ("README", "2010 to 2012: # vol points", "1.37", lambda: SPLIT("static", (2010, 2012), "mean")),
+    ("README", "vol points (NW63 t = #)", "3.86", lambda: SPLIT("static", (2010, 2012), "t")),
+    ("README", "then, # (t =", "0.06", lambda: SPLIT("static", (2013, 2026), "mean")),
+    ("README", "(t = #) from 2013 to 2026", "0.41", lambda: SPLIT("static", (2013, 2026), "t")),
+    ("README", "better from 2013, at #", "0.49", lambda: SPLIT("xs_top1", (2013, 2026), "mean")),
+    ("README", "(t = #). I chose the split", "2.61", lambda: SPLIT("xs_top1", (2013, 2026), "t")),
+    ("README", "favours yen calls (+# vol points", "0.58", lambda: RR25("6J")),
+    ("README", "GBP and EUR (# to", "-0.63", lambda: RR25("6E")),
+    ("README", "to #). The smile", "-1.22", lambda: RR25("6A")),
 ]
 
 # Claims with no committed source file. They fail until one exists.

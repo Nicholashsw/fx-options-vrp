@@ -1,6 +1,6 @@
 # Interactive notebooks (marimo)
 
-Three [marimo](https://marimo.io) notebooks on CME currency futures options, priced with the
+Four [marimo](https://marimo.io) notebooks on CME currency futures options, priced with the
 repository's Black-76 function (`fxvrp/black76.py`, r = 0, the convention step 07 uses).
 
 | Notebook | Content | Data |
