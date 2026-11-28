@@ -8,6 +8,7 @@ repository's Black-76 function (`fxvrp/black76.py`, r = 0, the convention step 0
 | `01_payoffs_and_structures.py` | calls, puts, call and put spreads, straddles, strangles, butterfly, risk reversal; expiry P&L vs Black-76 mark-to-market; exact max profit, max loss and breakevens, and how they move with IV | HYPOTHETICAL (6E-like defaults) |
 | `02_greeks_lab.py` | delta, gamma, theta, vega against F, expiry and IV; theta = −½ΓF²σ² checked in code; a smile section (ATM, 25-delta RR and BF, or a free-hand curve) with strangle and risk-reversal prices and the implied distribution | HYPOTHETICAL |
 | `03_vrp_evidence_and_short_vol.py` | Part A: the committed results (`results/`, `results/tables/`) by series, period and root, with README numbers recomputed and asserted. Part B: a delta-hedged short straddle simulation with realised vol, implied vol, hedge interval, cost per hedge and jumps as controls | Part A EMPIRICAL, Part B HYPOTHETICAL |
+| `04_empirical_smile.py` | strike-level smiles on 2024-08-05 (yen carry unwind) vs calm days, RR25/RR10/BF by root over time, ATM term structure and its inversion on high-vol days, wing mark-ups next to the ATM VRP, an exploratory 25-delta crossing check | EMPIRICAL, partial coverage (2010-06..2019-05 daily + 2024-08) |
 
 Every notebook ends with the eight research questions and an interview-defence box.
 Hypothetical sections carry a HYPOTHETICAL banner; the empirical section names the file each
@@ -25,7 +26,14 @@ dependencies listed in each notebook's `# /// script` header. The notebooks add 
 root to `sys.path` to import `fxvrp`, so run them from a checkout. `wigglystuff` is used only
 by notebook 2 and never by the core package.
 
-Static exports (code included) are in `html/`; rebuild them with
+Notebook 4 needs the derived smile panel from step 18 (licensed-data-derived, not in the repo),
+found through `FX_SMILE_DIR` (default `~/datasets/derived/fx_options_smile`). Without it the
+notebook falls back to the committed monthly aggregates in `results/smile/` and skips the daily
+and strike-level charts.
+
+Static exports (code included) for notebooks 1 to 3 are in `html/`. Notebook 4's export embeds
+row-level values from the derived panel, so it is gitignored; its screenshots are in
+`docs/interactive/nb4_*.png`. Rebuild an export with
 
 ```
 marimo export html notebooks/interactive/03_vrp_evidence_and_short_vol.py -o notebooks/interactive/html/03_vrp_evidence_and_short_vol.html
@@ -36,7 +44,8 @@ kernel (`marimo edit` or `marimo run`). Part B uses a fixed seed (7, editable) a
 paths, so its numbers reproduce exactly.
 
 Screenshots: `docs/interactive/nb1_payoff.png`, `nb2_greeks.png`, `nb2_smile.png`,
-`nb3_empirical.png`, `nb3_simulation.png`.
+`nb3_empirical.png`, `nb3_simulation.png`, `nb4_snapshot_2024-08.png`, `nb4_rr25_by_root.png`,
+`nb4_term_structure.png`.
 
 ## Visual choices (what was tried, what was kept)
 

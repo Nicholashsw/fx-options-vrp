@@ -103,7 +103,40 @@ def _(daily, mo, nw_t, readme, summary, t4):
     **Prior belief (from the README and paper).** The VRP is positive on average (implied above
     realised in 6 of 7 roots), the payoff is left-skewed like selling insurance, 2022 is
     negative for every root, and the static premium is only marginally significant
-    (NW63 t = 1.79). Use the controls below to see how much of that depends on the period.
+    (NW63 t = 1.79). The box below shows how much of that depends on the period.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(daily, mo, nw_t):
+    def _sub(col, a, b):
+        _y = daily[(daily.date.dt.year >= a) & (daily.date.dt.year <= b)][col].dropna()
+        return _y.mean(), nw_t(_y.to_numpy(), 63), len(_y)
+
+    _s1, _s2 = _sub("static", 2010, 2012), _sub("static", 2013, 2026)
+    _x1, _x2 = _sub("xs_top1", 2010, 2012), _sub("xs_top1", 2013, 2026)
+    mo.md(f"""
+    /// attention | Post-hoc finding: the static premium is almost all in 2010-2012
+    Recomputed from `results/strategy_daily_payoff.csv`, mean daily payoff proxy in vol points:
+
+    | series | 2010-2012 | 2013-2026 |
+    |---|---|---|
+    | static short vol (all roots, all tenors) | {_s1[0]:.2f} (NW63 t = {_s1[1]:.2f}, {_s1[2]:,} days) | {_s2[0]:.2f} (NW63 t = {_s2[1]:.2f}, {_s2[2]:,} days) |
+    | top-1 most IV-elevated root | {_x1[0]:.2f} (NW63 t = {_x1[1]:.2f}, {_x1[2]:,} days) | {_x2[0]:.2f} (NW63 t = {_x2[1]:.2f}, {_x2[2]:,} days) |
+
+    The full-sample static mean of 0.28 comes mostly from the first three years (a period that
+    includes the euro crisis; why the spread was wider then is not tested here). From 2013 the
+    static premium is indistinguishable from zero. The top-1 cross-sectional rule is positive in
+    both periods and is the only series significant after 2012.
+
+    **This split was chosen after looking at the yearly means**, so it is a description of the
+    sample, not a test, and the 2013 break is not an out-of-sample start date.
+    **Belief update:** do not describe the static ATM premium as a persistent feature of CME FX
+    options; on this evidence it was a regime. The top-1 rule's after-2012 numbers are the more
+    relevant ones for it, but it is still the best of twelve variants, so it needs a genuinely
+    new sample (the missing 2019-2024 smile months, or data after 2026-06) before it is believed.
+    ///
     """)
     return
 
@@ -164,25 +197,6 @@ def _(mo, np, plt, sel, stats_sel, strat, y_sel):
         f"{v:,.0f}" if k == "days" else f"{v:.2f}" for k, v in stats_sel.items()) + " |"
     mo.vstack([_fig, mo.md(f"**{strat.selected_key}, {sel.date.dt.year.min()} to "
                            f"{sel.date.dt.year.max()}**\n\n" + _tbl)])
-    return
-
-
-@app.cell(hide_code=True)
-def _(daily, mo, nw_t):
-    def _sub(col, a, b):
-        _y = daily[(daily.date.dt.year >= a) & (daily.date.dt.year <= b)][col].dropna()
-        return _y.mean(), nw_t(_y.to_numpy(), 63)
-
-    _s1, _s2 = _sub("static", 2010, 2012), _sub("static", 2013, 2026)
-    _x2 = _sub("xs_top1", 2013, 2026)
-    mo.md(f"""
-    **What the period control shows.** Over 2010 to 2012 the static proxy averages
-    {_s1[0]:.2f} vol points (NW63 t = {_s1[1]:.2f}); over 2013 to 2026 it averages
-    {_s2[0]:.2f} (NW63 t = {_s2[1]:.2f}). Most of the full-sample static premium was earned in
-    the first three years. The top-1 rule holds up better after 2012: {_x2[0]:.2f} vol points,
-    NW63 t = {_x2[1]:.2f}. Caveat: the 2012/2013 split was chosen after looking at the yearly
-    means, so treat it as a description of the sample, not a test.
-    """)
     return
 
 
