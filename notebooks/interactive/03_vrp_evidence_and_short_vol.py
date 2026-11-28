@@ -89,7 +89,7 @@ def _(daily, mo, nw_t, readme, summary, t4):
     mo.md(f"""
     ## Part A. EMPIRICAL: what the committed results say
 
-    /// admonition | Reproduction check (asserted in code)
+    /// details | Reproduction check (asserted in code)
     Recomputed here from `results/strategy_daily_payoff.csv` with `fxvrp.stats.nw_t`, and
     compared with `results/robust_strategy_summary_v3.csv` and the README text:
 
@@ -135,7 +135,7 @@ def _(daily, mo, nw_t):
     **Belief update:** do not describe the static ATM premium as a persistent feature of CME FX
     options; on this evidence it was a regime. The top-1 rule's after-2012 numbers are the more
     relevant ones for it, but it is still the best of twelve variants, so it needs a genuinely
-    new sample (the missing 2019-2024 smile months, or data after 2026-06) before it is believed.
+    new sample (data after 2026-06) before it is believed.
     ///
     """)
     return
@@ -148,7 +148,7 @@ def _(mo):
                            value="static short vol (all roots, all tenors)",
                            label="Payoff series")
     years = mo.ui.range_slider(2010, 2026, step=1, value=[2010, 2026],
-                               label="Years (first, last)")
+                               label="Years (first, last)", show_value=True)
     mo.hstack([strat, years], justify="start", gap=3)
     return strat, years
 
@@ -283,8 +283,11 @@ def _(mo):
     jump_size = mo.ui.slider(0.0, 6.0, step=0.25, value=3.0, label="Jump size (% of F)",
                              show_value=True)
     seed = mo.ui.number(0, 10_000, value=7, label="Random seed")
-    mo.hstack([mo.vstack([s_imp, s_real, hedge, cost_ticks]),
-               mo.vstack([jump_p, jump_size, seed])], justify="start", gap=3)
+    mo.vstack([
+        mo.hstack([s_imp, s_real, jump_p], justify="start", gap=2),
+        mo.accordion({"More controls: hedge interval, cost, jump size, seed":
+                      mo.vstack([hedge, cost_ticks, jump_size, seed])}),
+    ])
     return cost_ticks, hedge, jump_p, jump_size, s_imp, s_real, seed
 
 
@@ -384,54 +387,64 @@ def _(
     sim_stats,
     sweep,
 ):
-    _fig, _ax = plt.subplots(1, 3, figsize=(13, 4))
     _n = res["net"]
+    _q1 = np.quantile(_n, 0.01)
+    _fig, _ax = plt.subplots(1, 3, figsize=(13, 4.2), gridspec_kw={"width_ratios": [1.3, 1, 1]})
     _lo, _hi = np.quantile(_n, [0.002, 0.998])
     _ax[0].hist(np.clip(_n, _lo, _hi), bins=70, color="#457b9d")
-    _ax[0].axvline(_n.mean(), color="#e63946", lw=1.5, label=f"mean {_n.mean():,.0f}")
-    _ax[0].axvline(np.quantile(_n, 0.01), color="black", ls="--", lw=1,
-                   label=f"1% quantile {np.quantile(_n, 0.01):,.0f}")
-    _ax[0].set_xlabel("net P&L per straddle (USD)")
-    _ax[0].set_title("P&L distribution", fontsize=10)
-    _ax[0].legend(frameon=False, fontsize=8)
+    _ax[0].axvline(0, color="#555", lw=0.8)
+    _ax[0].axvline(_n.mean(), color="#e63946", lw=1.8, label=f"mean {_n.mean():,.0f} USD")
+    _ax[0].axvline(_q1, color="black", ls="--", lw=1.2, label=f"worst 1% of paths: below {_q1:,.0f}")
+    _ax[0].set_xlabel("net P&L per straddle at expiry (USD)")
+    _ax[0].set_ylabel("number of paths (of 4,000)")
+    _ax[0].set_title("P&L across simulated paths", fontsize=10)
+    _ax[0].legend(frameon=False, fontsize=8.5, loc="upper left")
+    _ax[0].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     _ax[1].scatter(res["carry"][~has_jump], res["gross"][~has_jump], s=3, alpha=0.3,
                    color="#1d3557", label="no jump")
-    _ax[1].scatter(res["carry"][has_jump], res["gross"][has_jump], s=8, alpha=0.7,
-                   color="#e76f51", label="jump path")
+    _ax[1].scatter(res["carry"][has_jump], res["gross"][has_jump], s=10, alpha=0.8,
+                   color="#e76f51", label="path with a jump")
     _ax[1].legend(frameon=False, fontsize=8)
     _ax[1].xaxis.set_major_locator(plt.MaxNLocator(4))
     _ax[1].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    _ax[1].yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     _l = np.quantile(np.r_[res["carry"], res["gross"]], [0.001, 0.999])
     _ax[1].plot(_l, _l, color="#e63946", lw=1)
-    _ax[1].set_xlabel("gamma-theta carry Σ ½Γ(σ²F²Δt − ΔF²) (USD)")
+    _ax[1].text(_l[1], _l[1], "actual = carry ", ha="right", va="bottom", fontsize=8,
+                color="#e63946")
+    _ax[1].set_xlabel("gamma-theta carry (USD)")
     _ax[1].set_ylabel("actual P&L before costs (USD)")
-    _ax[1].set_title("Carry vs actual: the gap is hedging error", fontsize=10)
+    _ax[1].set_title("Carry explains P&L, except on jumps", fontsize=10)
     _ax[1].grid(alpha=0.25)
-    _ax[2].plot(sweep["hedges per day"], sweep["std of P&L"], "o-", color="#1d3557",
-                label="std of P&L, all paths")
     _ax[2].plot(sweep["hedges per day"], sweep["hedge error std, no-jump paths"], "^-",
-                color="#457b9d", label="std of hedging error, no-jump paths")
+                color="#457b9d", label="hedging noise (std, no-jump paths)")
     _ax[2].plot(sweep["hedges per day"], sweep["mean cost"], "s-", color="#e63946",
-                label="mean cost")
+                label="mean futures cost")
     _ax[2].set_xscale("log")
-    _ax[2].set_xlabel("hedges per day (log scale)")
+    _ax[2].set_xticks([0.2, 1, 4, 24], ["every\n5 days", "daily", "4 a day", "24 a day"])
     _ax[2].set_ylabel("USD per straddle")
-    _ax[2].set_title("More hedging: less noise, more cost", fontsize=10)
+    _ax[2].set_title("Hedge more: less noise, more cost", fontsize=10)
     _ax[2].legend(frameon=False, fontsize=8)
     _ax[2].grid(alpha=0.25)
-    _fig.suptitle(f"HYPOTHETICAL simulation: short 30d ATM straddle, IV {s_imp.value}% sold, "
+    _fig.suptitle(f"HYPOTHETICAL simulation: short 30-day ATM straddle, IV {s_imp.value}% sold, "
                   f"realised {s_real.value}%, hedged {hedge.selected_key}", fontsize=11)
     _fig.tight_layout()
+    _head = (f"**Selling at {s_imp.value}% when paths realise {s_real.value}%:** premium "
+             f"{sim_stats['premium received (USD)']:,.0f} USD, mean net P&L "
+             f"{_n.mean():+,.0f} USD per straddle, positive on "
+             f"{sim_stats['positive %']:.0f}% of paths, but the worst 1% of paths lose more "
+             f"than {-_q1:,.0f} USD (skew {sim_stats['skew']:.2f}).")
     _tbl = md_table(pd.DataFrame({"statistic (USD per straddle unless stated)": list(sim_stats),
                                   "value": [f"{v:,.2f}" if k == "skew" else f"{v:,.0f}"
                                             for k, v in sim_stats.items()]}))
-    mo.vstack([_fig, mo.hstack([mo.md(_tbl), mo.md(
-        "**How to read the table.** *Carry* is Σ ½Γ(σ²imp F²Δt − ΔF²) on each path. "
-        "*Hedge error* is actual P&L before costs minus carry. The ½ΓF²(σ²imp − σ²real)Δt "
-        "line uses each path's own realised variance (jumps included) in place of ΔF².")],
-        widths=[1.3, 1], align="start"),
-               mo.md("**Hedge-frequency sweep** (same paths, same cost per tick, USD per "
-                     "straddle)\n\n" + md_table(sweep, {"hedges per day": "{:g}"}))])
+    mo.vstack([mo.md(_head), _fig, mo.accordion({
+        "All statistics and the hedge-frequency table": mo.vstack([
+            mo.md(_tbl),
+            mo.md("*Carry* is Σ ½Γ(σ²imp F²Δt − ΔF²) on each path. *Hedge error* is actual "
+                  "P&L before costs minus carry. The ½ΓF²(σ²imp − σ²real)Δt line uses each "
+                  "path's own realised variance (jumps included) in place of ΔF²."),
+            mo.md("**Hedge-frequency sweep** (same paths, same cost per tick, USD per "
+                  "straddle)\n\n" + md_table(sweep, {"hedges per day": "{:g}"}))])})])
     return
 
 

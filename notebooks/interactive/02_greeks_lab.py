@@ -33,49 +33,42 @@ def _(mo):
     # 2. Greeks lab: delta, gamma, theta, vega on a currency future
 
     /// attention | HYPOTHETICAL
-    All inputs are illustrative 6E-like values (F near 1.08 USD per EUR, IV near 7%, EUR 125,000
-    per contract). Nothing here is market data. Greeks come from `fxvrp/black76.py` (r = 0).
+    Illustrative 6E-like values (F near 1.08 USD per EUR, IV near 7%, EUR 125,000 per
+    contract), priced with `fxvrp/black76.py` (r = 0). Not market data.
     ///
 
-    Units used throughout, per contract:
-
-    * **delta**: futures contracts of hedge per option (a call delta of 0.50 means short 0.5 futures to hedge);
-    * **gamma**: change in delta for a 1 cent (0.01 USD/EUR) move in F;
-    * **theta**: USD lost per calendar day with F and IV unchanged;
-    * **vega**: USD gained per 1 vol point rise in IV.
+    **One question: where is an option most sensitive, and why does gamma pay for theta?**
+    Drag the white dot on the gamma map (x = futures price, y = days to expiry). The four
+    panels on the right show the greeks along F at the dot's expiry (red dashed) and at 7, 30
+    and 90 days. Units, per contract: delta in futures contracts; gamma in delta per 1 cent
+    move in F; theta in USD per calendar day; vega in USD per vol point.
     """)
     return
 
 
 @app.cell
 def _(mo):
-    from wigglystuff import Slider2D
-
     opt = mo.ui.dropdown(["call", "put", "straddle"], value="straddle", label="Position (long)")
     strike = mo.ui.slider(1.04, 1.12, step=0.005, value=1.08, label="Strike K", show_value=True)
     vol = mo.ui.slider(2.0, 20.0, step=0.5, value=7.0, label="IV (%)", show_value=True)
-    pad = mo.ui.anywidget(Slider2D(x=1.08, y=30.0, x_bounds=(1.02, 1.14),
-                                   y_bounds=(1.0, 120.0), width=260, height=220))
-    mo.hstack([
-        mo.vstack([opt, strike, vol,
-                   mo.md("Drag the dot: **x = futures price F** (1.02 to 1.14), "
-                         "**y = days to expiry** (1 to 120). The dot is drawn as a white "
-                         "marker on the gamma map below.")]),
-        pad,
-    ], justify="start", gap=3)
-    return opt, pad, strike, vol
+    mo.hstack([opt, strike, vol], justify="start", gap=2)
+    return opt, strike, vol
 
 
 @app.cell
-def _(greeks, opt):
-    def book(F, K, tau, s):
-        """Greeks of the chosen long position, summed over legs (scalar or array)."""
-        legs = {"call": [1], "put": [-1], "straddle": [1, -1]}[opt.value]
-        out = {k: 0.0 for k in ("delta", "gamma", "vega", "theta")}
-        for cp in legs:
-            g = greeks(F, K, tau, s, cp)
-            out = {k: out[k] + g[k] for k in out}
-        return out
+def _(greeks):
+    def book_of(position):
+        legs = {"call": [1], "put": [-1], "straddle": [1, -1]}[position]
+
+        def book(F, K, tau, s):
+            """Greeks of the long position, summed over legs (scalar or array)."""
+            out = {k: 0.0 for k in ("delta", "gamma", "vega", "theta")}
+            for cp in legs:
+                g = greeks(F, K, tau, s, cp)
+                out = {k: out[k] + g[k] for k in out}
+            return out
+
+        return book
 
     def per_contract(g, contract):
         return {"delta": g["delta"],
@@ -83,13 +76,61 @@ def _(greeks, opt):
                 "theta": g["theta"] / 365.25 * contract,
                 "vega": g["vega"] / 100 * contract}
 
-    return book, per_contract
+    return book_of, per_contract
 
 
 @app.cell
-def _(CONTRACT, book, np, pad, per_contract, strike, vol):
-    F_pt = float(pad.value["x"])
-    days_pt = float(pad.value["y"])
+def _(CONTRACT, LogNorm, book_of, mo, np, per_contract):
+    # The gamma map is the drag pad. It is built once; the cell below updates map_params
+    # and calls redraw(), so changing K, IV or the position never resets the dot.
+    from wigglystuff import ChartPuck
+
+    map_params = {"position": "straddle", "K": 1.08, "sig": 0.07}
+
+    def draw_map(ax, w):
+        Fs = np.linspace(1.02, 1.14, 121)
+        dd = np.linspace(1, 120, 120)
+        FF, DD = np.meshgrid(Fs, dd)
+        book = book_of(map_params["position"])
+        GG = per_contract(book(FF, map_params["K"], DD / 365.25, map_params["sig"]),
+                          CONTRACT)["gamma"]
+        ax.pcolormesh(FF, DD, GG, cmap="viridis", shading="auto",
+                      norm=LogNorm(vmin=max(GG.max() * 1e-3, 1e-4), vmax=GG.max()))
+        cs = ax.contour(FF, DD, GG, levels=[0.05, 0.1, 0.2, 0.4, 0.8], colors="white",
+                        linewidths=0.6)
+        ax.clabel(cs, fontsize=7, fmt="%.2f")
+        ax.axvline(map_params["K"], color="white", lw=0.6, ls=":")
+        ax.set_xlabel("futures price F (USD per EUR)")
+        ax.set_ylabel("days to expiry")
+        ax.set_title("Gamma map: drag the dot\n(contours: delta per 1 cent move)", fontsize=9)
+
+    pad_widget = ChartPuck.from_callback(draw_fn=draw_map, x_bounds=(1.02, 1.14),
+                                         y_bounds=(1.0, 120.0), figsize=(4.6, 4.6),
+                                         x=1.08, y=30.0, puck_color="#ffffff", throttle=80)
+
+    def _snap(change):
+        x = [round(round(v / 0.0025) * 0.0025, 4) for v in pad_widget.x]
+        y = [float(round(v)) for v in pad_widget.y]
+        if x != list(pad_widget.x) or y != list(pad_widget.y):
+            pad_widget.x, pad_widget.y = x, y
+
+    pad_widget.observe(_snap, names=["x", "y"])
+    pad = mo.ui.anywidget(pad_widget)
+    return map_params, pad, pad_widget
+
+
+@app.cell
+def _(map_params, opt, pad_widget, strike, vol):
+    map_params.update(position=opt.value, K=strike.value, sig=vol.value / 100)
+    pad_widget.redraw()
+    return
+
+
+@app.cell
+def _(CONTRACT, book_of, np, opt, pad, per_contract, strike, vol):
+    book = book_of(opt.value)
+    F_pt = float(pad.value["x"][0])
+    days_pt = float(pad.value["y"][0])
     K = strike.value
     sig = vol.value / 100
     tau_pt = days_pt / 365.25
@@ -98,54 +139,35 @@ def _(CONTRACT, book, np, pad, per_contract, strike, vol):
     # theta-gamma identity at r = 0, per year: theta = -0.5 * gamma * F^2 * sigma^2
     theta_from_gamma = -0.5 * g_raw["gamma"] * F_pt**2 * sig**2
     assert np.isclose(g_raw["theta"], theta_from_gamma, rtol=1e-10)
-    return F_pt, K, days_pt, g_pt, g_raw, sig, tau_pt, theta_from_gamma
+    return F_pt, K, book, days_pt, g_pt, g_raw, sig, theta_from_gamma
 
 
 @app.cell
-def _(CONTRACT, F_pt, K, LogNorm, book, days_pt, np, opt, per_contract, plt, sig):
+def _(CONTRACT, F_pt, K, book, days_pt, mo, np, opt, pad, per_contract, plt, sig):
     Fs = np.linspace(1.02, 1.14, 241)
-    fig, axs = plt.subplots(2, 3, figsize=(12, 6.4))
+    fig, axs = plt.subplots(2, 2, figsize=(7.4, 5.4), sharex=True)
     panels = [("delta", "delta (futures per option)"), ("gamma", "gamma (delta per 1 cent)"),
               ("theta", "theta (USD per day)"), ("vega", "vega (USD per vol point)")]
-    pos = [(0, 0), (0, 1), (1, 0), (1, 1)]
-    for (key, lab), (i, j) in zip(panels, pos):
-        ax = axs[i, j]
+    for (key, lab), ax in zip(panels, axs.flat):
         for d, c in ((90, "#a8dadc"), (30, "#457b9d"), (7, "#1d3557")):
             ax.plot(Fs, per_contract(book(Fs, K, d / 365.25, sig), CONTRACT)[key],
-                    color=c, lw=1.6, label=f"{d} days")
+                    color=c, lw=1.4, label=f"{d} days")
         ax.plot(Fs, per_contract(book(Fs, K, days_pt / 365.25, sig), CONTRACT)[key],
                 color="#e63946", lw=2, ls="--", label=f"{days_pt:.0f} days (dot)")
-        ax.plot(F_pt, per_contract(book(F_pt, K, days_pt / 365.25, sig), CONTRACT)[key],
-                "o", color="#e63946", ms=7)
+        _v = per_contract(book(F_pt, K, days_pt / 365.25, sig), CONTRACT)[key]
+        ax.plot(F_pt, _v, "o", color="#e63946", ms=7)
+        ax.annotate(f"{_v:,.2f}" if key in ("delta", "gamma") else f"{_v:,.0f}", (F_pt, _v),
+                    xytext=(6, 6), textcoords="offset points", fontsize=8, color="#e63946")
         ax.axvline(K, color="#999", lw=0.7, ls=":")
-        ax.set_title(lab, fontsize=10)
+        ax.set_title(lab, fontsize=9.5)
         ax.grid(alpha=0.25)
-        if i == 1:
-            ax.set_xlabel("F (USD per EUR)")
-    axs[0, 0].legend(fontsize=8, frameon=False)
-
-    # gamma map over (F, days): where the dot sits
-    ax = axs[0, 2]
-    gs = axs[0, 2].get_gridspec()
-    axs[0, 2].remove()
-    axs[1, 2].remove()
-    ax = fig.add_subplot(gs[:, 2])
-    dd = np.linspace(1, 120, 120)
-    FF, DD = np.meshgrid(Fs, dd)
-    GG = per_contract(book(FF, K, DD / 365.25, sig), CONTRACT)["gamma"]
-    im = ax.pcolormesh(FF, DD, GG, cmap="viridis",
-                       norm=LogNorm(vmin=max(GG.max() * 1e-3, 1e-4), vmax=GG.max()),
-                       shading="auto")
-    ax.plot(F_pt, days_pt, "o", mfc="white", mec="black", ms=10)
-    ax.axvline(K, color="white", lw=0.6, ls=":")
-    ax.set_xlabel("F (USD per EUR)")
-    ax.set_ylabel("days to expiry")
-    ax.set_title("gamma map (log colour)", fontsize=10)
-    fig.colorbar(im, ax=ax, label="delta per 1 cent", shrink=0.8)
-    fig.suptitle(f"Long {opt.value}, K = {K:.3f}, IV = {100 * sig:.1f}%  (HYPOTHETICAL)",
-                 fontsize=11)
+    for ax in axs[1]:
+        ax.set_xlabel("F (USD per EUR)")
+    axs[0, 0].legend(fontsize=7.5, frameon=False)
+    fig.suptitle(f"Long {opt.value}, K = {K:.3f}, IV = {100 * sig:.1f}% (HYPOTHETICAL)",
+                 fontsize=10)
     fig.tight_layout()
-    fig
+    mo.hstack([pad, fig], justify="start", gap=1, align="start")
     return
 
 
@@ -189,24 +211,13 @@ def _(mo):
     ## Smile: what a skewed or curved IV does to strangles and risk reversals
 
     /// attention | HYPOTHETICAL
-    The smile below is drawn by hand, not fitted to data. The repository's empirical panel is
-    ATM only; an all-strike dataset is being restored separately.
+    The smile is set by hand, not fitted to data. Real CME smiles are in notebook 4.
     ///
 
-    FX desks quote three numbers per expiry: ATM vol, the 25-delta **risk reversal**
+    FX desks quote three numbers per expiry: **ATM vol**, the 25-delta **risk reversal**
     RR = σ(25Δ call) − σ(25Δ put) and the 25-delta **butterfly**
-    BF = ½[σ(25Δ call) + σ(25Δ put)] − σ(ATM). Here the smile is a quadratic in a delta-like
-    coordinate $u=N(x)$, with standardised moneyness $x=\ln(K/F)/(\sigma_{ATM}\sqrt T)$, so that
-    the 25-delta strikes sit at $u=0.25$ and $0.75$ (it ignores the small delta-to-strike
-    convexity term) and the wings flatten out instead of growing without bound:
-
-    $$\sigma(u)=\sigma_{ATM}+2\,RR\,(u-\tfrac12)+16\,BF\,(u-\tfrac12)^2 .$$
-
-    At $u=0.75$ this gives $\sigma_{ATM}+RR/2+BF$, at $u=0.25$ it gives $\sigma_{ATM}-RR/2+BF$, as
-    the quote definitions require. The implied distribution of F_T follows from call prices
-    (Breeden-Litzenberger, r = 0): $P(F_T<K)=1+\partial C/\partial K$ and
-    $q(K)=\partial^2C/\partial K^2$. A negative q, or a probability outside [0, 1], means the
-    drawn smile admits static arbitrage.
+    BF = ½[σ(25Δ call) + σ(25Δ put)] − σ(ATM). Move them and watch the left chart (IV by
+    strike) and the right chart (the distribution of F at expiry that those prices imply).
     """)
     return
 
@@ -215,9 +226,7 @@ def _(mo):
 def _(mo):
     from wigglystuff import CurveEditor
 
-    smile_src = mo.ui.radio(["market quotes (ATM, RR, BF)", "free-hand curve"],
-                            value="market quotes (ATM, RR, BF)", label="Smile input",
-                            inline=True)
+    use_drawn = mo.ui.checkbox(False, label="use the drawn smile instead of the quotes")
     atm = mo.ui.slider(3.0, 15.0, step=0.25, value=7.0, label="ATM vol (%)", show_value=True)
     rr = mo.ui.slider(-3.0, 3.0, step=0.1, value=-0.6, label="25d risk reversal (vol pts)",
                       show_value=True)
@@ -230,23 +239,23 @@ def _(mo):
         curve="monotone_x", x_bounds=(-3.0, 3.0), y_bounds=(3.0, 15.0),
         width=420, height=240, show_axes=True))
     mo.vstack([
-        smile_src,
-        mo.hstack([mo.vstack([atm, rr, bf, sdays]),
-                   mo.vstack([mo.md("Free-hand: drag the knots. x = standardised moneyness "
-                                    "(−3 to 3), y = IV in %. Used only when *free-hand* is "
-                                    "selected; ATM vol is then read off the curve at x = 0."),
-                              curve])],
-                  justify="start", gap=3),
+        mo.hstack([atm, rr, bf], justify="start", gap=2),
+        mo.accordion({"Advanced: expiry, or draw your own smile": mo.vstack([
+            sdays, use_drawn,
+            mo.md("Drag the knots. x = standardised moneyness ln(K/F)/(σ√T), −3 to 3; "
+                  "y = IV in %. ATM vol is read off the curve at x = 0. A steep wing is the "
+                  "quickest way to make the implied density negative (an arbitrage)."),
+            curve])}),
     ])
-    return atm, bf, curve, rr, sdays, smile_src
+    return atm, bf, curve, rr, sdays, use_drawn
 
 
 @app.cell
-def _(PchipInterpolator, atm, bf, curve, norm, np, price, rr, sdays, smile_src):
+def _(PchipInterpolator, atm, bf, curve, norm, np, price, rr, sdays, use_drawn):
     F_s = 1.08
     tau_s = sdays.value / 365.25
     X25 = norm.ppf(0.75)  # 0.674, standardised moneyness of the 25-delta strikes
-    if smile_src.value.startswith("market"):
+    if not use_drawn.value:
         s_atm = atm.value / 100
 
         def smile(x):
@@ -320,12 +329,12 @@ def _(F_s, Kg, iv_of, k_c, k_dn2, k_p, k_up2, plt, q_flat, q_smile, s_atm, tau_s
     a1.axhline(100 * s_atm, color="#457b9d", ls="--", lw=1.4, label="flat ATM vol")
     for _k, _n in ((k_p, "25d put"), (F_s, "ATM"), (k_c, "25d call")):
         a1.axvline(_k, color="#999", lw=0.7, ls=":")
-        a1.text(_k, 100 * s_atm, f" {_n} {_k:.4f}", fontsize=8, rotation=90, ha="right",
-                va="bottom", color="#555")
+        a1.text(_k, 0.98, f"{_n} {_k:.4f} ", fontsize=8, rotation=90, ha="right",
+                va="top", color="#555", transform=a1.get_xaxis_transform())
     a1.set_xlabel("strike K (USD per EUR)")
     a1.set_ylabel("implied vol (%)")
     a1.set_title("Implied volatility by strike", fontsize=10)
-    a1.legend(fontsize=8, frameon=False, loc="upper center")
+    a1.legend(fontsize=8, frameon=False, loc="upper right")
     a1.grid(alpha=0.25)
     a2.plot(Kg, q_flat, color="#457b9d", ls="--", lw=1.4, label="flat vol (lognormal)")
     a2.plot(Kg, q_smile, color="#e63946", lw=2, label="smile-implied")
@@ -380,6 +389,25 @@ def _(
 
 @app.cell(hide_code=True)
 def _(mo):
+    mo.accordion({"How the smile is built from ATM, RR and BF": mo.md(r"""
+    The smile is a quadratic in a delta-like coordinate $u=N(x)$, with standardised moneyness
+    $x=\ln(K/F)/(\sigma_{ATM}\sqrt T)$, so the 25-delta strikes sit at $u=0.25$ and $0.75$
+    (ignoring the small delta-to-strike convexity term) and the wings flatten out instead of
+    growing without bound:
+
+    $$\sigma(u)=\sigma_{ATM}+2\,RR\,(u-\tfrac12)+16\,BF\,(u-\tfrac12)^2 .$$
+
+    At $u=0.75$ this gives $\sigma_{ATM}+RR/2+BF$, at $u=0.25$ it gives $\sigma_{ATM}-RR/2+BF$,
+    as the quote definitions require. The implied distribution of F_T follows from call prices
+    (Breeden-Litzenberger, r = 0): $P(F_T<K)=1+\partial C/\partial K$ and
+    $q(K)=\partial^2C/\partial K^2$. A negative q, or a probability outside [0, 1], means the
+    smile admits static arbitrage.
+    """)})
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
     mo.md(r"""
     ## The eight questions
 
@@ -400,8 +428,8 @@ def _(mo):
     curvature concentrates at K. The smile changes prices through the strike-specific σ and the
     implied density through $\partial^2C/\partial K^2$.
 
-    **5. Historical evidence.** None here. The repository has ATM settlement IV only, so it says
-    nothing yet about historical RR or BF levels for CME FX options.
+    **5. Historical evidence.** None in this notebook. Notebook 4 measures RR and BF from CME
+    settlement smiles, 2010 to 2026.
 
     **6. Limitations.** Black-76 with r = 0; sticky-strike smile (the smile does not move when F
     moves); quadratic smile with approximate 25-delta strikes; no American exercise.
