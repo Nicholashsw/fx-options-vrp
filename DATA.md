@@ -48,3 +48,35 @@ Submit the six jobs above (or equivalent ranges) from your own Databento account
 `10_vrp.py` and `run.py`. Expected row counts at every stage are in `README.md` and
 `diagnostics/reproduction_scorecard.csv`; `REPRO.md` gives the full working-directory layout and
 the checkpoints for the analysis layer.
+
+## All-strike smile panel (step 18) and its committed aggregates
+
+`scripts/18_smile_panel.py` builds an implied-volatility smile for every (date, root, expiry)
+from the `clean_v3/panel_monthly` files: settlement prices for all listed strikes, the same-day
+futures settlement, Black-76 with r = 0 and tau = dte / 365.25 (the pricer of step 07, now in
+`fxvrp/black76.py`). Rows with dte below 5, prices below two ticks or at or below intrinsic are
+dropped; out-of-the-money options form the smile; ATM, 25-delta and 10-delta IVs are linear
+interpolations (in log-moneyness and in forward call delta, no extrapolation); RR = call IV minus
+put IV, BF = mean of the wings minus ATM.
+
+```
+python scripts/18_smile_panel.py 2010-06 2010-07 ...        # one part per month (add --strikes for strike-level files)
+python scripts/18_smile_panel.py --finalize                   # parts -> smile_panel_v3.parquet + smile_checks_*.csv
+python scripts/18_smile_panel.py --aggregate --out <smile dir> # -> results/smile/*.csv (committable)
+```
+
+The panel and the strike-level files are derived observation by observation from licensed data
+and stay outside the repository (by default under `$FX_VRP_WORK/clean_v3/smile_v3`; the notebooks
+look in `FX_SMILE_DIR`, default `~/datasets/derived/fx_options_smile`). Committed in
+`results/smile/`:
+
+- `smile_monthly_medians.csv`: per month, root and tenor bucket (20-45, 45-75, 75-105 days),
+  the median ATM IV, RR25, BF25, RR10 and BF10 in vol points, with the number of smiles and days.
+- `smile_checks_summary.csv`: per-month row counts dropped at each cleaning step and put-call
+  parity residual quantiles. No prices.
+
+**Coverage is partial.** The panel (89,528 rows, 109 months) covers 2010-06 to 2019-05 daily
+plus 2024-08 only; the build stopped at the disk-space floor, so 2019-06 to 2024-07 and
+2024-09 onward are missing. Strike-level IVs exist for 2024-08 only. The static HTML export of
+`notebooks/interactive/04_empirical_smile.py` contains row-level values and is not committed.
+

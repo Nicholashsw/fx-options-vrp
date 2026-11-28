@@ -15,6 +15,7 @@ Per month (call/put settlements, same-day future settle F, r=0, tau=dte/365.25, 
      butterfly ((call+put)/2 - ATM), strike count. Optional strike-level file (--strikes).
 Usage: 18_smile_panel.py MONTH [MONTH ...] [--strikes]   (parts -> smile_v3/parts)
        18_smile_panel.py --finalize                     (parts -> smile_panel_v3.parquet, checks csv)
+       18_smile_panel.py --aggregate                    (panel -> results/smile/*.csv, committable)
 Panel dir: $FX_VRP_WORK/clean_v3/panel_monthly (override with --panel-dir); out: $FX_VRP_WORK/clean_v3/smile_v3
 """
 import argparse, importlib.util, os, glob
@@ -162,6 +163,30 @@ def finalize(out):
     print(f"months={len(fp)} rows={len(df):,} (dedup removed {n-len(df)}) "
           f"{df.date.min().date()}..{df.date.max().date()}")
 
+TENOR_BUCKETS = ((20, 45, "20-45d"), (45, 75, "45-75d"), (75, 105, "75-105d"))
+
+
+def aggregate(out, dest):
+    """Monthly medians per (root, tenor bucket) in vol points, plus the per-month check table.
+    Aggregates only: no instrument-level price, IV or open interest leaves the working folder."""
+    df = pd.read_parquet(os.path.join(out, "smile_panel_v3.parquet"))
+    df["tenor_bucket"] = None
+    for lo, hi, name in TENOR_BUCKETS:  # dte in [lo, hi)
+        df.loc[(df.dte >= lo) & (df.dte < hi), "tenor_bucket"] = name
+    df = df[df.tenor_bucket.notna()]
+    cols = ["atm_iv", "rr25", "bf25", "rr10", "bf10"]
+    g = df.groupby(["month", "root", "tenor_bucket"])
+    agg = (g[cols].median() * 100).round(4).add_suffix("_volpts")
+    agg.insert(0, "n_days", g.date.nunique())
+    agg.insert(0, "n_smiles", g.size())
+    os.makedirs(dest, exist_ok=True)
+    agg.reset_index().to_csv(os.path.join(dest, "smile_monthly_medians.csv"), index=False)
+    chk = pd.read_csv(os.path.join(out, "smile_checks_summary.csv"))
+    chk.to_csv(os.path.join(dest, "smile_checks_summary.csv"), index=False)
+    print(f"{len(agg):,} month-root-bucket rows, months {df.month.min()}..{df.month.max()} "
+          f"({df.month.nunique()} months) -> {dest}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("months", nargs="*")
@@ -169,9 +194,13 @@ def main():
     ap.add_argument("--out", default=os.path.join(WORK, "clean_v3", "smile_v3"))
     ap.add_argument("--strikes", action="store_true")
     ap.add_argument("--finalize", action="store_true")
+    ap.add_argument("--aggregate", action="store_true")
+    ap.add_argument("--dest", default=os.path.join(HERE, "..", "results", "smile"))
     a = ap.parse_args()
     if a.finalize:
         finalize(a.out); return
+    if a.aggregate:
+        aggregate(a.out, a.dest); return
     for m in a.months:
         c = process(m, a.panel_dir, a.out, a.strikes)
         print(m, f"groups={c['smile_groups']} parity_med={c['parity_abs_rel_median']:.2e} atm_nan={c['atm_nan']}", flush=True)
