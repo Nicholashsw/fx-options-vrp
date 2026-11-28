@@ -499,8 +499,8 @@ def _(mo):
     above a flat-vol lognormal. Whether they pay out less than they cost needs realised tail
     outcomes, which this notebook only checks crudely.
 
-    **Q: What is missing from the term-structure claim?** Full coverage (see the map),
-    a stress definition chosen here, overlapping days. It is a description, not a test.
+    **Q: What is missing from the term-structure claim?** A test. The stress cut was chosen
+    here and the days overlap, so it is a description.
     ///
     """)
     return
