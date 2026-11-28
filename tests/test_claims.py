@@ -74,6 +74,32 @@ def D(metric, col="this_rebuild"):
     return float(SCORE.loc[metric, col].split()[0].replace(",", ""))
 
 
+
+def SPLIT(col, years, stat):
+    """Mean or NW63 t of a daily payoff series over a range of years (README, interactive notebooks)."""
+    from fxvrp.stats import nw_t
+    d = pd.read_csv(path("results", "strategy_daily_payoff.csv"), parse_dates=["date"])
+    y = d.loc[d.date.dt.year.between(*years), col].dropna()
+    return y.mean() if stat == "mean" else nw_t(y.values, 63)
+
+
+def RR25(root):
+    """Median over months of the 20-45 day RR25 (results/smile, step 18 --aggregate)."""
+    m = pd.read_csv(path("results", "smile", "smile_monthly_medians.csv"))
+    return m[(m.tenor_bucket == "20-45d") & (m.root == root)].rr25_volpts.median()
+
+
+def HG(period, measure, col):
+    """Step 19 hedged backtest, equal-weight monthly series (results/hedged)."""
+    d = pd.read_csv(path("results", "hedged", "summary_by_root_period.csv"))
+    r = d[(d.period == period) & (d.root == "pooled_monthly_ew") & (d.measure == measure)]
+    return r[col].iloc[0]
+
+
+def HCHK(name):
+    d = pd.read_csv(path("results", "hedged", "checks.csv"), index_col=0)["value"]
+    return d[name]
+
 STATIC, TOP1, TOP2, TOP3 = ("static_all_roots_all_tenors", "xs_top1_iv_z_by_date_tenor",
                             "xs_top2_iv_z_by_date_tenor", "xs_top3_iv_z_by_date_tenor")
 
@@ -232,6 +258,29 @@ CLAIMS = [
     ("report", "static mean spread of # volatility points,", "0.28", lambda: S(STATIC, "mean")),
     ("report", "conditional spread of # has more headroom", "0.51", lambda: S(TOP1, "mean")),
     ("report", "# percent of its daily cells have zero open interest even", "76.6", lambda: C("n6_from_2014_cells_no_open_interest_pct")),
+    # README, hedged backtest (step 19)
+    ("README", "| 2010-06 to 2012-12 | # (2.58)", "0.83", lambda: HG("2010-06..2012-12", "pnl_vp", "mean")),
+    ("README", "| 2010-06 to 2012-12 | 0.83 (#)", "2.58", lambda: HG("2010-06..2012-12", "pnl_vp", "t_nw")),
+    ("README", "2012-12 | 0.83 (2.58) | # (3.52)", "1.44", lambda: HG("2010-06..2012-12", "proxy_vp", "mean")),
+    ("README", "(2.58) | 1.44 (#) |", "3.52", lambda: HG("2010-06..2012-12", "proxy_vp", "t_nw")),
+    ("README", "| 2013-01 to 2026-06 | # (-1.02)", "-0.14", lambda: HG("2013-01..2026-06", "pnl_vp", "mean")),
+    ("README", "2026-06 | -0.14 (#)", "-1.02", lambda: HG("2013-01..2026-06", "pnl_vp", "t_nw")),
+    ("README", "(-1.02) | # (1.79) |", "0.27", lambda: HG("2013-01..2026-06", "proxy_vp", "mean")),
+    ("README", "| All | # (0.14)", "0.02", lambda: HG("all", "pnl_vp", "mean")),
+    ("README", "| All | 0.02 (#)", "0.14", lambda: HG("all", "pnl_vp", "t_nw")),
+    ("README", "(0.14) | # (2.98) |", "0.46", lambda: HG("all", "proxy_vp", "mean")),
+    ("README", "(0.14) | 0.46 (#) |", "2.98", lambda: HG("all", "proxy_vp", "t_nw")),
+    ("README", "(per-trade correlation #)", "0.91", lambda: HCHK("corr_hedged_vp_proxy_vp")),
+    # README, interactive notebooks
+    ("README", "2010 to 2012: # vol points", "1.37", lambda: SPLIT("static", (2010, 2012), "mean")),
+    ("README", "vol points (NW63 t = #)", "3.86", lambda: SPLIT("static", (2010, 2012), "t")),
+    ("README", "then, # (t =", "0.06", lambda: SPLIT("static", (2013, 2026), "mean")),
+    ("README", "(t = #) from 2013 to 2026", "0.41", lambda: SPLIT("static", (2013, 2026), "t")),
+    ("README", "better from 2013, at #", "0.49", lambda: SPLIT("xs_top1", (2013, 2026), "mean")),
+    ("README", "(t = #). I chose the split", "2.61", lambda: SPLIT("xs_top1", (2013, 2026), "t")),
+    ("README", "favours yen calls (+# vol points", "0.83", lambda: RR25("6J")),
+    ("README", "GBP and EUR (# to", "-0.46", lambda: RR25("6E")),
+    ("README", "to #). The smile", "-1.01", lambda: RR25("6A")),
 ]
 
 # Claims with no committed source file. They fail until one exists.
@@ -449,6 +498,18 @@ MENTIONS = {
     "20": [lambda: D("clean_v3 total rows", "target_prior_laptop") - D("clean_v3 total rows")],
     "0.00006": [lambda: 100 * 20 / D("clean_v3 total rows", "target_prior_laptop")],
     "21 of the 22": [],
+    # hedged backtest table (step 19)
+    "0.83": [lambda: HG("2010-06..2012-12", "pnl_vp", "mean")],
+    "2.58": [lambda: HG("2010-06..2012-12", "pnl_vp", "t_nw")],
+    "1.44": [lambda: HG("2010-06..2012-12", "proxy_vp", "mean")],
+    "3.52": [lambda: HG("2010-06..2012-12", "proxy_vp", "t_nw")],
+    "-0.14": [lambda: HG("2013-01..2026-06", "pnl_vp", "mean")],
+    "-1.02": [lambda: HG("2013-01..2026-06", "pnl_vp", "t_nw")],
+    "0.27": [lambda: HG("2013-01..2026-06", "proxy_vp", "mean")],
+    "0.02": [lambda: HG("all", "pnl_vp", "mean")],
+    "0.14": [lambda: HG("all", "pnl_vp", "t_nw")],
+    "0.46": [lambda: HG("all", "proxy_vp", "mean")],
+    "2.98": [lambda: HG("all", "proxy_vp", "t_nw")],
 }
 
 

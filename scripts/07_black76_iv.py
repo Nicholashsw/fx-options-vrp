@@ -2,22 +2,18 @@
 """Step 7: Black-76 implied vol on the ATM panel. r=0, tau=dte/365.25.
 Vectorized bisection (80 iters on [1e-6, 5]). Saves full IV panel."""
 import os
+import sys
 import numpy as np
 import pandas as pd
-from scipy.special import ndtr
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from fxvrp.black76 import price as black76  # noqa: E402  (r = 0, same formula as before)
 
 WORK = os.environ.get("FX_VRP_WORK", os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 ATM = os.path.join(WORK, "clean_v3", "atm_export_v3", "atm_panel_v3.parquet")
 OUTD = os.path.join(WORK, "clean_v3", "iv_v3")
 OUT = os.path.join(OUTD, "iv_panel_v3.parquet")
 DIAG = os.path.join(WORK, "diagnostics")
-
-def black76(F, K, tau, sigma, cp):
-    st = sigma * np.sqrt(tau)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        d1 = (np.log(F / K) + 0.5 * sigma**2 * tau) / st
-    d2 = d1 - st
-    return cp * (F * ndtr(cp * d1) - K * ndtr(cp * d2))
 
 def main():
     os.makedirs(OUTD, exist_ok=True)
